@@ -51,7 +51,21 @@ jobs:
                 continue
               fi
               keep=$old
-              if ! git merge-base --is-ancestor "$old" "$tip"; then
+              # Doxygen publishes unrelated single-commit builds on gh-pages.
+              # Only replace the known initial build or an untouched prior sync.
+              generated=false
+              if [[ $name == gh-pages ]]; then
+                if [[ $old == 4463b18a3fdd4b380b02ec6e9c7aa4fd27530bb1 ]]; then
+                  generated=true
+                elif prior=$(git rev-parse --verify --quiet "$old^2") &&
+                     [[ $(git log -1 --format=%s "$old") == "Sync upstream at $prior" ]] &&
+                     git diff --quiet "$old" "$prior" -- . ':(exclude).github/workflows'; then
+                  generated=true
+                fi
+              fi
+              if [[ $generated == true ]]; then
+                parents=(-p "$old" -p "$tip")
+              elif ! git merge-base --is-ancestor "$old" "$tip"; then
                 if ! tree=$(git merge-tree --write-tree "$old" "$tip"); then
                   echo "Merge conflict or unrelated history on $ref. Nothing pushed."
                   exit 1
